@@ -1,10 +1,9 @@
-from modules.app import app
-from modules.window import main_window
-def main():
-    try:
-        main_window.show()
-        app.exec()
-    except Exception as error:
-        print("Error:", error)
-if __name__ == "__main__":
-    main()
+#система сус
+import sys
+
+from modules.app import app  # QApplication створюється першим
+from modules.window import MainWindow
+
+main_window = MainWindow()  # створюємо вікно з класу
+main_window.show()
+sys.exit(app.exec())
