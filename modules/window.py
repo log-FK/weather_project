@@ -1,171 +1,251 @@
 
-from PyQt6.QtCore import Qt
+import os
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QFrame,
     QMainWindow,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
+    QLineEdit
 )
 
+from .api import WeatherApi, read_data
 from .app import app
+from .current_weather import CurrentWeatherWidget
 from .main import add_city_cards, select_card
+from .today_weather import TodayWidget
+
 
 SIDEBAR_WIDTH = 245
+CONTENT_COLOR = "#E5D34F"
+BLOCK_COLOR = "#B8A83F"
 
-CONTENT_COLOR = "#33ff00"
-BLOCK_COLOR = "#212529"
-
-# Список міст
-CITIES = [
-    "Dnipro",
-    "Kyiv",
-]
-
-ICON_MOON = "☾"
-ICON_SUN = "☀"
+CITIES = ["Dnipro", "Kyiv"]
 
 
 class MainWindow(QMainWindow):
+
     def __init__(self):
         super().__init__()
 
-        # Назва вікна
         self.setWindowTitle("Weather app")
 
-        # Розміри вікна
         self.WIDTH_WINDOW = 1200
         self.HEIGHT_WINDOW = 800
 
-        # Отримує розміри екрана
-        primary_screen = app.primaryScreen()
-        screen_size = primary_screen.size()
+        screen_size = app.primaryScreen().size()
 
-        width_screen = screen_size.width()
-        height_screen = screen_size.height()
-
-        # Розміщує вікно по центру екрана
         self.setGeometry(
-            (width_screen // 2) - (self.WIDTH_WINDOW // 2),
-            (height_screen // 2) - (self.HEIGHT_WINDOW // 2),
+            (screen_size.width() - self.WIDTH_WINDOW) // 2,
+            (screen_size.height() - self.HEIGHT_WINDOW) // 2,
             self.WIDTH_WINDOW,
-            self.HEIGHT_WINDOW,
+            self.HEIGHT_WINDOW
         )
 
-        # Забороняє змінювати розмір вікна
         self.setFixedSize(self.WIDTH_WINDOW, self.HEIGHT_WINDOW)
 
-        # Початкова тема
         self.is_dark_theme = True
-
-        # Список карток міст
         self.cards = []
+        self.selected_card = None
 
-        # Створює елементи інтерфейсу
+        self.api = WeatherApi()
+
         self.create_theme_button()
         self.create_cities_scroll()
         self.create_content()
 
+        if self.cards:
+            self.select_card(self.cards[0])
+
+        # Оновлення погоди кожні 3 хвилини
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.update_weather)
+        self.timer.start(180000)
+
+    def get_icon_path(self, icon_name):
+        return os.path.abspath(
+            os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "images",
+                "images",
+                icon_name
+            )
+        )
+
     def create_theme_button(self):
-        # Створює кнопку зміни теми
-        self.theme_button = QPushButton(ICON_MOON, parent=self)
-        self.theme_button.setGeometry(SIDEBAR_WIDTH - 55, 8, 45, 25)
+        self.theme_button = QPushButton("Налаштування", parent=self)
 
-        # Підключає натискання кнопки
-        self.theme_button.clicked.connect(self.change_theme_icon)
+        self.theme_button.setGeometry(
+            SIDEBAR_WIDTH - 145,
+            8,
+            135,
+            30
+        )
 
-    def change_theme_icon(self):
-        # Змінює поточну тему
+        self.theme_button.clicked.connect(self.change_theme)
+
+    def change_theme(self):
         self.is_dark_theme = not self.is_dark_theme
 
-        # Змінює значок кнопки
-        if self.is_dark_theme:
-            self.theme_button.setText(ICON_MOON)
-        else:
-            self.theme_button.setText(ICON_SUN)
+        self.theme_button.setText(
+            "Темна" if self.is_dark_theme else "Світла"
+        )
 
     def create_cities_scroll(self):
-        # Створює область прокручування
         self.scroll_area = QScrollArea(parent=self)
+
         self.scroll_area.setGeometry(
-            0, 40, SIDEBAR_WIDTH, self.HEIGHT_WINDOW - 40
+            0,
+            40,
+            SIDEBAR_WIDTH,
+            self.HEIGHT_WINDOW - 40
         )
+
         self.scroll_area.setWidgetResizable(True)
 
-        # Вимикає горизонтальну прокрутку
         self.scroll_area.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
 
-        self.scroll_area.setStyleSheet("background-color: grey;")
+        self.scroll_area.setStyleSheet(
+            "background-color: grey;"
+        )
 
-        # Створює контейнер для карток
         self.scroll_content = QFrame()
+
         scroll_layout = QVBoxLayout(self.scroll_content)
 
-        # Додає картки міст за допомогою файлу weather.py
-        add_city_cards(scroll_layout, self.cards, CITIES)
+        add_city_cards(
+            scroll_layout,
+            self.cards,
+            CITIES,
+            self.select_card
+        )
 
-        # Додає вільний простір після карток
         scroll_layout.addStretch()
 
-        # Встановлює контейнер у область прокручування
         self.scroll_area.setWidget(self.scroll_content)
 
-        # Вибирає першу картку
-        if self.cards:
-            self.select_card(self.cards[0])
-
     def select_card(self, selected_card):
-        # Викликає функцію вибору картки
+        self.selected_card = selected_card
+
         select_card(self.cards, selected_card)
 
-    def create_content(self):
-        # Розраховує розташування основної області
-        content_x = SIDEBAR_WIDTH + 10
-        content_width = self.WIDTH_WINDOW - content_x - 10
+        try:
+            self.api.request_current_weather(selected_card.city)
+            self.show_data()
 
-        # Створює основну область
+        except Exception as error:
+            print(f"Помилка: {error}")
+
+    def update_weather(self):
+        if self.selected_card is not None:
+            try:
+                self.api.request_current_weather(
+                    self.selected_card.city
+                )
+
+                self.show_data()
+
+            except Exception as error:
+                print(f"Помилка оновлення погоди: {error}")
+
+    def show_data(self):
+        data = read_data()
+
+        self.current_widget.update_data(data)
+        self.today_widget.set_offset(data["timezone"])
+
+    def create_content(self):
+        content_x = SIDEBAR_WIDTH + 10
+
+        content_width = (
+            self.WIDTH_WINDOW - content_x - 10
+        )
+
         self.content_frame = QFrame(parent=self)
+
         self.content_frame.setGeometry(
             SIDEBAR_WIDTH,
             0,
             self.WIDTH_WINDOW - SIDEBAR_WIDTH,
             self.HEIGHT_WINDOW
         )
+
         self.content_frame.setStyleSheet(
             f"background-color: {CONTENT_COLOR};"
         )
 
-        # Створює поле пошуку
         self.search_frame = QFrame(parent=self)
+
         self.search_frame.setGeometry(
-            content_x, 18, content_width, 27
+            content_x,
+            18,
+            content_width,
+            27
         )
+
         self.search_frame.setStyleSheet(
             f"background-color: {BLOCK_COLOR};"
         )
 
-        # Створює перший блок
-        self.block_frame = QFrame(parent=self)
-        self.block_frame.setGeometry(
-            content_x, 63, content_width, 300
-        )
-        self.block_frame.setStyleSheet(
-            f"background-color: {BLOCK_COLOR};"
+        self.search_input = QLineEdit(self.search_frame)
+
+        self.search_input.setGeometry(
+            0,
+            0,
+            content_width,
+            27
         )
 
-        # Розраховує розташування другого блоку
+        self.search_input.setPlaceholderText("Пошук")
+
+        self.search_input.setStyleSheet("""
+            QLineEdit {
+                background-color: #B8A83F;
+                color: white;
+                border: none;
+                border-radius: 6px;
+                padding-left: 10px;
+                font-size: 14px;
+            }
+        """)
+
+        half = (content_width - 18) // 2
+
+        self.current_widget = CurrentWeatherWidget(parent=self)
+
+        self.current_widget.setGeometry(
+            content_x,
+            63,
+            half,
+            300
+        )
+
+        self.today_widget = TodayWidget(parent=self)
+
+        self.today_widget.setGeometry(
+            content_x + half + 18,
+            63,
+            half,
+            300
+        )
+
         block2_y = 63 + 300 + 18
 
-        # Створює другий блок
         self.block_frame2 = QFrame(parent=self)
+
         self.block_frame2.setGeometry(
             content_x,
             block2_y,
             content_width,
             self.HEIGHT_WINDOW - block2_y - 19
         )
+
         self.block_frame2.setStyleSheet(
             f"background-color: {BLOCK_COLOR};"
         )

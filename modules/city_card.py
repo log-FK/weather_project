@@ -1,7 +1,6 @@
-
 from datetime import datetime, timedelta, timezone
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QGridLayout, QLabel
 
 
@@ -15,6 +14,7 @@ class CityCard(QFrame):
         super().__init__()
 
         self.city = city
+        self.offset = offset
         self.setObjectName("cityCard")
         self.setFixedHeight(110)
 
@@ -42,7 +42,27 @@ class CityCard(QFrame):
         grid.addWidget(self.desc_label, 2, 0, 1, 2)
         grid.addWidget(self.minmax_label, 3, 0, 1, 2)
 
-        self.set_time(offset)
+        # Стиль картки (однаковий для всіх станів)
+        self.setStyleSheet("""
+            QFrame#cityCard {
+                background-color: rgba(0, 0, 0, 0.2);
+                border-radius: 8px;
+            }
+
+            QLabel {
+                background-color: transparent;
+                color: white;
+            }
+        """)
+
+        # Показує час міста одразу
+        self.set_time(self.offset)
+
+        # Оновлює час на картці щосекунди
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(lambda: self.set_time(self.offset))
+        self.timer.start(1000)
+
         self.set_selected(False)
 
     def set_time(self, offset):
@@ -60,18 +80,6 @@ class CityCard(QFrame):
             self.city_label.setText(f"{ICON_LOCATION} {self.city}")
         else:
             self.city_label.setText(self.city)
-
-        self.setStyleSheet("""
-            QFrame#cityCard {
-                background-color: rgba(0, 0, 0, 0.2);
-                border-radius: 8px;
-            }
-
-            QLabel {
-                background-color: transparent;
-                color: white;
-            }
-        """)
 
     def mousePressEvent(self, event):
         # Відправляємо сигнал про натискання на картку
