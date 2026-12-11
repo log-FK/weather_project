@@ -1,36 +1,34 @@
-import os
 import json
-import requests
-import dotenv
+import os
 
-dotenv.load_dotenv()
+import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
+PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "static", "data.json")
+)
 
 
 class WeatherApi:
-    def __init__(self):
-        self.api_key = os.getenv("API_KEY")
-
-    def request_current_weather(self, city):
+    def request_current_weather(self, city_name):
         response = requests.get(
-            f"https://api.openweathermap.org/data/2.5/weather?q={city}&appid={self.api_key}&units=metric&lang=ua",
-            timeout=10
+            "https://api.openweathermap.org/data/2.5/weather",
+            params={
+                "q": city_name,
+                "appid": os.getenv("API_KEY"),
+                "units": "metric",
+                "lang": "ua",
+            },
+            timeout=10,
         )
-
         response.raise_for_status()
-        data = response.json()
 
-        path = os.path.abspath(
-            os.path.join(os.path.dirname(__file__), "..", "static", "data.json")
-        )
-
-        with open(path, "w", encoding="utf-8") as file:
-            json.dump(data, file, indent=4, ensure_ascii=False)
+        with open(PATH, "w", encoding="utf-8") as file:
+            json.dump(response.json(), file, indent=4, ensure_ascii=False)
 
 
 def read_data():
-    path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "static", "data.json")
-    )
-
-    with open(path, "r", encoding="utf-8") as file:
+    with open(PATH, "r", encoding="utf-8") as file:
         return json.load(file)
